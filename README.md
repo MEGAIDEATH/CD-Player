@@ -60,7 +60,26 @@ code and shaders as the PS5 app, playing a generated test DVD.
 1. Build the app (below) or take `PPSA74826.zip` from a release.
 2. Copy the `PPSA74826` folder into `/data/homebrew/`, so that the executable is
    at `/data/homebrew/PPSA74826/eboot.bin`.
-3. Start the console with the drive empty, then open **UHD Player** from Media.
+3. Have a jailbreak daemon running (see below), then open **UHD Player** from
+   Media with the drive empty.
+
+### Jailbreak daemon
+
+UHD Player ships no kernel exploit; it unsandboxes itself at launch through a
+resident **etaHEN-protocol** daemon. You need one of these running:
+
+- **etaHEN** — if you already use it, nothing more is needed.
+- **Lapy JB Daemon** — bundled in [`daemon/`](daemon/) for consoles without
+  etaHEN. Copy `lapy_jb_daemon.elf` and `homebrew.js` to
+  `/data/homebrew/lapy_jb/`, launch it once from HBL (or add it to
+  `/data/autoload.txt`). Needs kstuff active.
+
+There is no per-app setup: the app finds the daemon by itself. Without one it
+still runs, but keeps its library under `/download0` instead of `/data`.
+
+Firmware: the app uses no firmware-specific code, so it runs wherever your
+jailbreak, kstuff and daemon run (the current public chain covers 7.00–13.60,
+which includes 11.xx–13.xx).
 
 ### Keys and services
 

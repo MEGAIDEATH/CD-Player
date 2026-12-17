@@ -6,3 +6,6 @@
 __pycache__/
 *.pyc
 .DS_Store
+
+# deps symlink (local build only)
+.deps

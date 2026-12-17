@@ -23,18 +23,9 @@ assert 'gameIntent' not in param
 assert 'amm' not in param and 'kernel' not in param
 assert (param['attribute'], param['attribute2'], param['attribute3']) == (0, 0, 0)
 assert all(param['localizedParameters'][lang]['titleName'] == 'UHD Player' for lang in ('en-US', 'ar-AE'))
-helper = (ROOT / 'build/helper/lapy.elf').is_file() and (ROOT / 'build/helper/lapy-manifest.json').is_file()
-if helper:
-    manifest = json.loads((ROOT / 'build/helper/lapy-manifest.json').read_text(encoding='utf-8'))
-    assert manifest['target_title'] == TITLE and manifest['max_requests'] == 1
-    assert manifest['service'] is False
-    assert sha(ROOT / 'build/helper/lapy.elf') == manifest['elf_sha256']
-    assert manifest['protocol_sha256'] == 'bb02c4aa814eaba7a7a423a31b29ff41f786212c2953678cf29434e85fa0f869'
-    assert sha(ROOT / '.deps/lapy/PS5-Lapy-JB-Daemon-57fcc19/source/lapy_elevation_protocol.h') == manifest['protocol_sha256']
-    for name in ('lapy.elf', 'lapy-manifest.json'):
-        shutil.copy2(ROOT / 'build/helper' / name, APP / name)
-else:
-    print('note: packaging without the optional Lapy helper (lapy.elf)')
+# The app carries no kernel exploit: it unsandboxes itself through a resident
+# etaHEN-protocol jailbreak daemon (the bundled Lapy JB Daemon, or etaHEN).
+# Nothing extra ships inside the app package for that.
 shutil.copytree(ROOT / 'licenses', APP / 'licenses', dirs_exist_ok=True)
 shutil.copy2(ROOT / 'THIRD_PARTY_NOTICES.md', APP / 'THIRD_PARTY_NOTICES.md')
 shutil.copy2(ROOT / 'README.txt', APP / 'README.txt')
@@ -80,6 +71,6 @@ with zipfile.ZipFile(temporary) as z:
 temporary.replace(archive)
 report = {'title_id': TITLE, 'category': 'Media', 'package': str(archive), 'bytes': archive.stat().st_size,
           'sha256': sha(archive), 'file_count': len(expected), 'zip_crc_and_contents_verified': True,
-          'helper_included': helper, 'console_validation': 'not performed by this packaging check'}
+          'console_validation': 'not performed by this packaging check'}
 (ROOT / 'build/package-validation.json').write_text(json.dumps(report, indent=2), encoding='utf-8')
 print(json.dumps(report, indent=2))

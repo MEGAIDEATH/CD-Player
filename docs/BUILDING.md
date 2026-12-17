@@ -43,10 +43,11 @@ bash tools/build-uhdplayer.sh
 ```
 
 The folder is `dist/PPSA74826` and the archive `dist/PPSA74826.zip`;
-`build/package-validation.json` records the checks. The optional Lapy helper
-(`lapy.elf`, for /data access) is built from a pinned upstream commit; if that
-repository cannot be fetched the package is made without it. The app then uses
-a resident jailbreak service if one answers, or its `/download0` area.
+`build/package-validation.json` records the checks. The app carries no kernel
+exploit: at launch it unsandboxes itself through a resident etaHEN-protocol
+daemon (the bundled [`daemon/`](../daemon/) Lapy JB Daemon, or etaHEN), and
+falls back to its `/download0` area if none answers. Nothing extra is built
+into the package for that.
 
 ## Checks
 

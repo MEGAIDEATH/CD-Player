@@ -54,8 +54,11 @@ OpenSSL, libpsl, zstd and zlib (licenses in licenses/).
 
 ### Other
 
-- The optional /data helper, when included, is Lapy at upstream commit
-  57fcc19b7f57e46c823d6f2a6c6233ebf3288079 (MIT, licenses/Lapy-MIT.txt).
+- The bundled jailbreak daemon in `daemon/` is the Lapy JB Daemon v1.2 by
+  Arksama (Team PHU), built on libhijacker (illusion + LightingMod) and
+  ps5-payload-sdk (John Törnblom), redistributed unmodified under the MIT
+  licence (`daemon/LICENSE`). The app itself only speaks its etaHEN-compatible
+  request protocol and contains none of its code.
 - nlohmann/json (MIT) and stb (MIT/public domain) are accompanied by their
   licenses.
 - Subtitle search uses the OpenSubtitles.com and SubDL APIs with keys that the
