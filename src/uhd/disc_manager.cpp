@@ -230,7 +230,16 @@ void DiscManager::loop()
             {
                 DiscInfo none;
                 none.state = DriveState::no_drive;
-                none.message = "Connect a USB Blu-ray or DVD drive";
+                const bool limited = paths_.data.rfind("/download0", 0) == 0;
+                if (!image_.empty())
+                    none.message = "Could not open the disc image: " + error;
+                else if (!error.empty())
+                    none.message = "A drive was found but could not be opened (" + error + ")";
+                else if (limited)
+                    none.message = "No drives are visible: UHD Player started without system access. "
+                                   "Enable your homebrew enabler's app jailbreak, then relaunch";
+                else
+                    none.message = "Connect a USB Blu-ray or DVD drive";
                 if (info().state != DriveState::no_drive || info().message != none.message)
                     set(none);
                 std::this_thread::sleep_for(std::chrono::milliseconds(1000));
