@@ -252,6 +252,25 @@ ninja_edge CONVERT "$build/eboot.elf" "$tool" link --in "$build/llvm-pie.elf" --
     --companion-sdk "$companion_sdk" --file-name eboot.elf
 ninja_run
 
+# An app process cannot resolve symbols from these system-only modules: any
+# import bound to them is NULL at runtime and faults with RIP=0 when called.
+# Fail the build instead, naming the symbols to implement in libc_compat.c.
+forbidden_modules='libkernel_sys|libkernel_web|libScePosixForWebKit'
+if readelf -dW "$build/llvm-pie.elf" | grep -qE "NEEDED.*\[($forbidden_modules)\."; then
+    echo "error: the app imports from a module an app cannot load:" >&2
+    readelf -dW "$build/llvm-pie.elf" | grep -E "NEEDED.*\[($forbidden_modules)\." >&2
+    lib_dir="$sdk_root/target/lib"
+    for symbol in $(readelf -rW "$build/llvm-pie.elf" | awk 'NF>=5 && $4=="0000000000000000"{print $5}' | sort -u); do
+        providers=$(for so in "$lib_dir"/*.so; do
+            nm -D --defined-only "$so" 2>/dev/null | awk '{print $NF}' | grep -qx "$symbol" && basename "$so" .so
+        done | tr '\n' ' ')
+        if [[ -n $providers ]] && ! grep -qvE "^($forbidden_modules|libc_stub_weak|libkernel_stub_weak)$" <<< "$(tr ' ' '\n' <<< "$providers" | sed '/^$/d')"; then
+            echo "  $symbol (only in: $providers)" >&2
+        fi
+    done
+    exit 1
+fi
+
 app="$dist/$title_id"
 rm -rf -- "$app"
 mkdir -p "$app/sce_sys" "$app/sce_module"

@@ -213,3 +213,51 @@ int issetugid(void)
 {
     return 0;
 }
+
+/* These exist only in libkernel_sys, which an app process cannot resolve, so
+ * their imports would be NULL (fontconfig's FcStatChecksum -> fstatfs faulted
+ * with RIP=0 at startup). Every caller handles failure: report it cleanly. */
+#include <sys/param.h>
+#include <sys/mount.h>
+
+int fstatfs(int fd, struct statfs *buf)
+{
+    (void)fd;
+    (void)buf;
+    errno = ENOSYS;
+    return -1;
+}
+
+int getfsstat(struct statfs *buf, long size, int mode)
+{
+    (void)buf;
+    (void)size;
+    (void)mode;
+    errno = ENOSYS;
+    return -1;
+}
+
+int link(const char *from, const char *to)
+{
+    (void)from;
+    (void)to;
+    errno = ENOTSUP;
+    return -1;
+}
+
+int symlink(const char *target, const char *path)
+{
+    (void)target;
+    (void)path;
+    errno = ENOTSUP;
+    return -1;
+}
+
+ssize_t readlink(const char *restrict path, char *restrict buf, size_t size)
+{
+    (void)path;
+    (void)buf;
+    (void)size;
+    errno = EINVAL; /* "not a symbolic link" */
+    return -1;
+}
