@@ -47,7 +47,23 @@ std::string clock_text()
 
 int main()
 {
+    // Crash breadcrumb: written and flushed before anything that might fault,
+    // so an early crash still leaves a record of the last stage reached.
+    // Lives in the sandbox (/download0), which is writable without elevation.
+    mkdir("/download0/uhdplayer", 0700);
+    std::FILE *boot = std::fopen("/download0/uhdplayer/boot.log", "w");
+    auto stage = [&](const char *text) {
+        if (boot)
+        {
+            std::fprintf(boot, "%s\n", text);
+            std::fflush(boot);
+        }
+    };
+    stage("entered main");
+
+    stage("requesting elevation");
     const auto elevation_status = elevation::request(elevation::Capability::filesystem);
+    stage("elevation returned");
     uhd::Paths paths;
     paths.assets = app_root() + "/assets";
     paths.data = elevation_status == elevation::Status::ok ? "/data/uhdplayer" : "/download0/uhdplayer";
@@ -67,13 +83,16 @@ int main()
     uhd::Settings settings;
     settings.load(paths.data + "/settings.json");
     media::DiscStore store(paths.data + "/discs.json");
+    stage("settings and store loaded");
 
     hui::ps5::Display display;
     if (!display.open(3840, 2160, 120) && !display.open(1920, 1080, 60))
     {
+        stage("display FAILED");
         hui::sys::log("[UHD] display unavailable");
         hui::sys::quit();
     }
+    stage("display open");
 
     hui::audio::Mixer mixer;
     hui::audio::SoundBank sounds;
@@ -89,19 +108,26 @@ int main()
     uhd::AudioSink sink(mixer, settings.volume);
     const bool audio_open = sink.open();
     options.output_channels = audio_open ? sink.channels() : 2;
+    stage("audio sink opened");
     media::Engine engine(options);
     const bool audio_ok = audio_open && sink.start(engine);
     hui::sys::log("[UHD] audio %s, %u channels", audio_ok ? "ready" : "unavailable", sink.channels());
+    stage("engine and audio started");
 
     uhd::DiscManager discs(paths, settings, store);
     uhd::Screen screen(paths, settings, discs, store, engine);
     screen.audio_channels = sink.channels();
+    stage("screen constructed; initialising renderer");
     if (!screen.init())
     {
+        stage("renderer FAILED");
         hui::sys::log("[UHD] renderer unavailable");
         hui::sys::quit();
     }
+    stage("renderer ready");
     discs.start();
+    stage("entering main loop");
+    bool logged_first_frame = false;
 
     hui::ps5::Pad pad;
     pad.open();
@@ -126,6 +152,11 @@ int main()
             sounds.play(mixer, hui::audio::SoundSet::glass, cue);
         screen.update(dt);
         screen.draw(display.width(), display.height(), clock_text());
+        if (!logged_first_frame)
+        {
+            stage("first frame drawn");
+            logged_first_frame = true;
+        }
         if (!display.swap())
             break;
         if (splash)
