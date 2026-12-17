@@ -19,6 +19,7 @@
 #include "uhd/disc_manager.hpp"
 #include "uhd/settings.hpp"
 #include "video/video_out.hpp"
+#include <array>
 #include <atomic>
 #include <mutex>
 #include <thread>
@@ -89,6 +90,16 @@ class Screen
     void refresh_disc();
     void refresh_titles();
     void apply_subtitle_choice(int index);
+    void apply_stored_tracks();
+    void nudge_subtitle_delay(int ms, hui::ui::Feedback &);
+
+    // ---- screenshots, thumbnails, recent discs ----
+    std::string capture_dir(const char *kind) const;
+    void save_screenshot();
+    void capture_thumbnail(bool force);
+    void save_poster();
+    void load_recents();
+    void draw_recents(hui::gfx::DrawList &list);
 
     // ---- forms ----
     void open_settings(bool open);
@@ -160,6 +171,26 @@ class Screen
     int64_t subtitle_delay_ms_ = 0;
     std::vector<int> subtitle_ids_; // panel choice index -> disc stream id (-1 off, -2 external)
     std::vector<int> audio_ids_;
+
+    // Track memory: what to re-select once the title's streams are known.
+    int want_audio_ = -1;        // disc stream id, -1 = leave on disc default
+    int want_subtitle_ = -3;     // -3 = leave alone, -1 = off, >=0 disc stream id
+    bool tracks_applied_ = true;
+
+    // Scrub/chapter preview thumbnails for the current playback, keyed by
+    // position bucket; and a per-disc poster saved for the recent list.
+    struct Thumb { GLuint tex = 0; int w = 0, h = 0; int64_t at = 0; bool used = false; };
+    std::array<Thumb, 40> thumbs_{};
+    float thumb_timer_ = 0;
+    int thumb_title_ = -1;
+    int last_chapter_ = 0;
+    bool poster_saved_ = false;
+
+    // Recently played discs shown on the home page when the drive is idle.
+    struct Recent { std::string id, name; int kind = 0; int64_t resume = 0, duration = 0;
+                    GLuint tex = 0; int w = 0, h = 0; };
+    std::vector<Recent> recents_;
+    bool recents_loaded_ = false;
 
     // forms
     hui::ui::Form settings_form_, panel_, style_;

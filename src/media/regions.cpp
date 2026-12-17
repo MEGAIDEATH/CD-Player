@@ -226,12 +226,16 @@ void DiscStore::load()
         s.dvd_region = d.value("dvd_region", 0);
         const std::string br = d.value("bluray_region", std::string());
         s.bluray_region = br.empty() ? 0 : br[0];
-        s.audio = d.value("audio", 0);
+        s.audio = d.value("audio", -1);
         s.subtitle = d.value("subtitle", -1);
         s.external_subtitle = d.value("external_subtitle", std::string());
         s.subtitle_delay_ms = d.value("subtitle_delay_ms", int64_t(0));
         s.resume = d.value("resume", int64_t(0));
         s.resume_title = d.value("resume_title", 0);
+        s.name = d.value("name", std::string());
+        s.kind = d.value("kind", 0);
+        s.duration = d.value("duration", int64_t(0));
+        s.last_played = d.value("last_played", int64_t(0));
         discs_[id] = s;
     }
 }
@@ -247,7 +251,24 @@ void DiscStore::save() const
                     {"external_subtitle", s.external_subtitle},
                     {"subtitle_delay_ms", s.subtitle_delay_ms},
                     {"resume", s.resume},
-                    {"resume_title", s.resume_title}};
+                    {"resume_title", s.resume_title},
+                    {"name", s.name},
+                    {"kind", s.kind},
+                    {"duration", s.duration},
+                    {"last_played", s.last_played}};
     hui::save::write_atomic(path_, json.dump(1));
+}
+
+std::vector<std::pair<std::string, DiscSettings>> DiscStore::recent(size_t max) const
+{
+    std::vector<std::pair<std::string, DiscSettings>> list;
+    for (const auto &[id, s] : discs_)
+        if (s.last_played > 0)
+            list.emplace_back(id, s);
+    std::sort(list.begin(), list.end(),
+              [](const auto &a, const auto &b) { return a.second.last_played > b.second.last_played; });
+    if (list.size() > max)
+        list.resize(max);
+    return list;
 }
 } // namespace media

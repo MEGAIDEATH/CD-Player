@@ -10,5 +10,11 @@ First release of UHD Player, built from CD Player 1.1.2.
 - External subtitles from USB, OpenSubtitles.com and SubDL, with Arabic shaping,
   fonts and styles.
 - HDR10 tone mapping, deinterlacing, 7.1 audio.
+- Resume from where you stopped, per disc, with a recently-played list on the
+  home page (poster from an auto-saved frame).
+- Remembers the audio and subtitle track chosen for each disc.
+- Live subtitle timing nudge (L3/R3) and a delay slider for external subtitles.
+- Chapter/scrub preview thumbnails on the seek bar.
+- Screenshot capture (post tone-map) to the USB drive, from the △ panel.
 - Self-unsandboxing through a resident etaHEN-protocol jailbreak daemon
   (bundled Lapy JB Daemon, or etaHEN), with no per-app setup.

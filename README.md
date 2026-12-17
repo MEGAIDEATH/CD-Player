@@ -96,7 +96,7 @@ which includes 11.xx–13.xx).
 | Where | Buttons |
 | --- | --- |
 | Disc page | ✕ play · □ disc menu · △ eject · Options settings |
-| Playback | ✕ pause · L1/R1 chapter · L2/R2 −10 s/+30 s · D-pad ←/→ ∓1 min, ↑/↓ ±5 min · □ disc menu · △ audio & subtitles · ○ stop |
+| Playback | ✕ pause · L1/R1 chapter · L2/R2 −10 s/+30 s · D-pad ←/→ ∓1 min, ↑/↓ ±5 min · L3/R3 subtitle −/+0.1 s · □ disc menu · △ audio, subtitles & screenshot · ○ stop |
 | Disc menus | D-pad choose · ✕ select |
 | Anywhere | right stick volume · hold Options + ○ quit |
 

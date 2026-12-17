@@ -6,11 +6,13 @@
 #include "media/engine.hpp"
 #include "uhd/disc_manager.hpp"
 #include "uhd/screen.hpp"
+#include "third_party/stb/image_write.hpp"
 #include "video/video_out.hpp"
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wmissing-field-initializers"
-#define STB_IMAGE_WRITE_IMPLEMENTATION
-#include "../third_party/stb/stb_image_write.h"
+// Implementation lives in src/third_party/stb/image.cpp (also linked here);
+// include declarations only to avoid a duplicate implementation.
+#include "third_party/stb/stb_image_write.h"
 #pragma clang diagnostic pop
 #include <EGL/egl.h>
 #include <EGL/eglext.h>
@@ -102,6 +104,40 @@ int main(int argc, char **argv)
 
     uhd::Settings settings;
     settings.accent = 24;
+    // Seed a couple of recently played discs (with posters) so the home page
+    // and recent list can be previewed before a disc is inserted.
+    {
+        std::filesystem::create_directories(paths.data + "/posters");
+        auto poster = [&](const std::string &id, int r, int g, int b) {
+            std::vector<uint8_t> px(480 * 270 * 4);
+            for (int y = 0; y < 270; ++y)
+                for (int x = 0; x < 480; ++x)
+                {
+                    uint8_t *p = &px[(size_t(y) * 480 + x) * 4];
+                    p[0] = uint8_t(r * (x + 40) / 520);
+                    p[1] = uint8_t(g * (y + 40) / 310);
+                    p[2] = uint8_t(b);
+                    p[3] = 255;
+                }
+            img::write_png(paths.data + "/posters/" + id + ".png", 480, 270, px);
+        };
+        media::DiscStore seed(paths.data + "/discs.json");
+        media::DiscSettings a;
+        a.name = "Blade Runner 2049";
+        a.kind = int(media::DiscKind::uhd);
+        a.resume = int64_t(54 * 60 + 12) * 90000;
+        a.duration = int64_t(2 * 3600 + 44 * 60) * 90000;
+        a.last_played = 2000;
+        seed.put("demo-bluray-1", a);
+        poster("demo-bluray-1", 60, 90, 200);
+        media::DiscSettings b;
+        b.name = "Spirited Away";
+        b.kind = int(media::DiscKind::bluray);
+        b.duration = int64_t(2 * 3600 + 5 * 60) * 90000;
+        b.last_played = 1000;
+        seed.put("demo-bluray-2", b);
+        poster("demo-bluray-2", 200, 120, 60);
+    }
     media::DiscStore store(paths.data + "/discs.json");
     media::EngineOptions options;
     options.output_channels = 2;
@@ -145,9 +181,9 @@ int main(int argc, char **argv)
         screen.handle(input, feedback);
     };
 
-    // Home without a disc, then with one.
+    // Home without a disc: shows the recently played list.
     frames(20);
-    capture("home-loading");
+    capture("recents");
     discs.start();
     for (int i = 0; i < 300 && discs.info().state != uhd::DriveState::ready; ++i)
         frames(1);

@@ -7,6 +7,8 @@
 #include <map>
 #include <memory>
 #include <string>
+#include <utility>
+#include <vector>
 
 namespace media
 {
@@ -33,12 +35,17 @@ struct DiscSettings
 {
     int dvd_region = 0;      // 0 automatic
     char bluray_region = 0;  // 0 automatic
-    int audio = 0;           // disc stream number, 0 = disc default
-    int subtitle = -1;       // -1 = automatic
+    int audio = -1;          // disc stream id, -1 = disc default / unknown
+    int subtitle = -1;       // -1 = off/automatic, disc stream id otherwise
     std::string external_subtitle; // path of the last external file used
     int64_t subtitle_delay_ms = 0;
     int64_t resume = 0;      // 90 kHz
     int resume_title = 0;
+    // For the recent-discs list.
+    std::string name;        // disc display name
+    int kind = 0;            // media::DiscKind
+    int64_t duration = 0;    // 90 kHz, of the resumed title
+    int64_t last_played = 0; // unix seconds; 0 = never played
 };
 
 class DiscStore
@@ -47,6 +54,8 @@ class DiscStore
     explicit DiscStore(std::string path) : path_(std::move(path)) { load(); }
     DiscSettings get(const std::string &disc_id) const;
     void put(const std::string &disc_id, const DiscSettings &);
+    // Discs played before, newest first (only those with last_played > 0).
+    std::vector<std::pair<std::string, DiscSettings>> recent(size_t max) const;
 
   private:
     void load();

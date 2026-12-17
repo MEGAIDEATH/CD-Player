@@ -3,7 +3,9 @@
 #pragma once
 #include "media/engine.hpp"
 #include <GL/glcorearb.h>
+#include <cstdint>
 #include <memory>
+#include <vector>
 
 struct SwsContext;
 
@@ -31,6 +33,10 @@ class VideoOut
     // texture of width x height. Returns the texture (0 if nothing to show).
     GLuint render(const std::shared_ptr<media::VideoFrame> &frame, int width, int height, const Tuning &);
     void clear();
+
+    // Reads the last rendered frame (post tone-map, RGBA8, top row first) into
+    // `rgba`. Returns false if nothing has been rendered yet.
+    bool capture(std::vector<uint8_t> &rgba, int &w, int &h) const;
 
     // The displayed rectangle (letter/pillar-boxed) inside a box of the given
     // size, from the frame's display aspect.

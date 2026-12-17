@@ -60,6 +60,7 @@ enum Id : int
     p_style,
     p_audio_delay,
     p_titles,
+    p_screenshot,
     // style page
     s_font = 200,
     s_size,
@@ -392,6 +393,8 @@ void Screen::build_panel()
     auto &style = panel_.add_action(p_style, "Subtitle style");
     style.chevron = true;
     style.text = settings_.subtitle_style.font + " · " + std::to_string(settings_.subtitle_style.size);
+    auto &shot = panel_.add_action(p_screenshot, "Save screenshot");
+    shot.description = "Writes a PNG to the USB drive (or app data)";
     if (disc_.menu_available)
         panel_.add_action(p_titles, "Go to the disc menu");
     panel_.set_active(true);
@@ -474,6 +477,13 @@ void Screen::handle_panel(const InputFrame &input, ui::Feedback &feedback)
             return_page_ = page_;
             page_ = Page::style;
             build_style();
+        }
+        break;
+    case p_screenshot:
+        if (event == ui::Event::activated)
+        {
+            open_panel(false);
+            save_screenshot();
         }
         break;
     case p_titles:

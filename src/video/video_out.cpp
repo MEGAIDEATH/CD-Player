@@ -391,4 +391,26 @@ GLuint VideoOut::render(const std::shared_ptr<media::VideoFrame> &frame, int wid
     glEnable(GL_BLEND);
     return target_;
 }
+
+bool VideoOut::capture(std::vector<uint8_t> &rgba, int &w, int &h) const
+{
+    if (!fbo_ || target_w_ <= 0 || target_h_ <= 0)
+        return false;
+    w = target_w_;
+    h = target_h_;
+    std::vector<uint8_t> buffer(size_t(w) * size_t(h) * 4);
+    GLint previous_fbo = 0;
+    glGetIntegerv(GL_FRAMEBUFFER_BINDING, &previous_fbo);
+    glBindFramebuffer(GL_FRAMEBUFFER, fbo_);
+    glPixelStorei(GL_PACK_ALIGNMENT, 1);
+    glReadPixels(0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, buffer.data());
+    glBindFramebuffer(GL_FRAMEBUFFER, GLuint(previous_fbo));
+    // glReadPixels returns rows bottom-to-top; flip to a top-row-first image.
+    rgba.resize(buffer.size());
+    const size_t stride = size_t(w) * 4;
+    for (int row = 0; row < h; ++row)
+        std::memcpy(rgba.data() + size_t(row) * stride,
+                    buffer.data() + size_t(h - 1 - row) * stride, stride);
+    return true;
+}
 } // namespace video

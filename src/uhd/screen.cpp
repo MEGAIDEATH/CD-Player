@@ -5,9 +5,15 @@
 #include "platform/ps5/system.hpp"
 #include "uhd/accent_palette.hpp"
 #include "uhd/dot_icons.hpp"
+#include "third_party/stb/image_write.hpp"
+#include "third_party/stb/stb_image.h"
 #include <algorithm>
+#include <cctype>
+#include <cerrno>
+#include <climits>
 #include <cmath>
 #include <cstdio>
+#include <ctime>
 #include <sys/stat.h>
 
 namespace uhd
@@ -17,6 +23,27 @@ using namespace hui;
 namespace
 {
 const gfx::Color ink = gfx::Color::rgb(0xffffff), muted = gfx::Color::rgb(0x999999);
+
+// Create a directory and every missing parent. Returns true if it exists after.
+bool make_dirs(const std::string &path)
+{
+    if (path.empty())
+        return false;
+    std::string partial;
+    for (size_t i = 0; i <= path.size(); ++i)
+    {
+        if (i == path.size() || path[i] == '/')
+        {
+            if (!partial.empty() && partial != "/")
+                if (mkdir(partial.c_str(), 0777) != 0 && errno != EEXIST)
+                    return false;
+        }
+        if (i < path.size())
+            partial += path[i];
+    }
+    struct stat st{};
+    return stat(path.c_str(), &st) == 0 && S_ISDIR(st.st_mode);
+}
 
 float centered_baseline(const gfx::Font &font, std::string_view text, float size, float center)
 {
@@ -88,6 +115,12 @@ Screen::~Screen()
         glDeleteTextures(1, &graphics_tex_);
     if (subs_tex_)
         glDeleteTextures(1, &subs_tex_);
+    for (auto &t : thumbs_)
+        if (t.tex)
+            glDeleteTextures(1, &t.tex);
+    for (auto &r : recents_)
+        if (r.tex)
+            glDeleteTextures(1, &r.tex);
 }
 
 bool Screen::load_font(const std::string &path, gfx::Font &font, ui::FontRef &ref)
@@ -284,6 +317,24 @@ void Screen::play(Request request)
     idle_ = 0;
     graphics_ = {};
     external_on_ = false;
+    // Re-select the tracks last used with this disc, once the title opens.
+    // Only for a disc with history, so a first play keeps the disc defaults.
+    const auto stored = store_.get(disc_.id);
+    const bool remembered = stored.last_played > 0 && !request.menu;
+    want_audio_ = remembered ? stored.audio : -1;
+    want_subtitle_ = remembered ? stored.subtitle : -3;
+    tracks_applied_ = false;
+    // Fresh thumbnails and poster for this playback.
+    for (auto &t : thumbs_)
+        t.used = false;
+    thumb_title_ = -1;
+    last_chapter_ = 0;
+    poster_saved_ = false;
+    if (!request.menu && request.at > 0)
+    {
+        toast_ = "Resuming from " + media::format_time(request.at, request.at >= 3600 * 90000);
+        toast_time_ = 4;
+    }
     discs_.prepare();
 }
 
@@ -329,13 +380,29 @@ void Screen::stop_playback()
         {
             stored.resume = s.position;
             stored.resume_title = s.title;
+            stored.duration = s.duration;
         }
         else
             stored.resume = 0;
         stored.subtitle_delay_ms = subtitle_delay_ms_;
+        // Remember the chosen tracks for next time.
+        if (s.audio_id >= 0)
+            stored.audio = s.audio_id;
+        stored.subtitle = external_on_ ? -1 : s.subtitle_id;
+        // Recent-discs bookkeeping.
+        stored.name = disc_.search_name.empty() ? disc_.name : disc_.search_name;
+        stored.kind = int(disc_.kind);
+        stored.last_played = int64_t(std::time(nullptr));
         store_.put(disc_.id, stored);
         engine_.stop();
     }
+    for (auto &t : thumbs_)
+    {
+        if (t.tex)
+            glDeleteTextures(1, &t.tex);
+        t = {};
+    }
+    recents_loaded_ = false;
     playing_ = opening_ = pending_valid_ = false;
     video_.clear();
     subtitles_.unload();
@@ -344,6 +411,209 @@ void Screen::stop_playback()
     page_ = Page::home;
     if (disc_.state == DriveState::ready)
         discs_.prepare();
+}
+
+void Screen::apply_stored_tracks()
+{
+    if (tracks_applied_ || !playing_)
+        return;
+    if (snap_.state == media::State::opening || snap_.menu_mode)
+        return;
+    if (snap_.audio.empty() && snap_.subtitles.empty())
+        return; // streams not known yet
+    if (want_audio_ >= 0)
+        for (const auto &a : snap_.audio)
+            if (a.id == want_audio_ && a.id != snap_.audio_id)
+            {
+                engine_.select_audio(want_audio_);
+                break;
+            }
+    if (!external_on_ && want_subtitle_ != -3)
+    {
+        if (want_subtitle_ < 0)
+            engine_.select_subtitle(-1);
+        else
+            for (const auto &s : snap_.subtitles)
+                if (s.id == want_subtitle_)
+                {
+                    engine_.select_subtitle(want_subtitle_);
+                    break;
+                }
+    }
+    tracks_applied_ = true;
+    panel_signature_ = -1;
+}
+
+void Screen::nudge_subtitle_delay(int ms, ui::Feedback &feedback)
+{
+    if (!external_on_ || !subtitles_.loaded())
+    {
+        toast_ = "Load an external subtitle to adjust its timing";
+        toast_time_ = 3;
+        feedback.play(audio::Cue::back);
+        return;
+    }
+    subtitle_delay_ms_ = std::clamp<int64_t>(subtitle_delay_ms_ + ms, -60000, 60000);
+    char text[48];
+    std::snprintf(text, sizeof(text), "Subtitles %+.1f s", double(subtitle_delay_ms_) / 1000.0);
+    toast_ = text;
+    toast_time_ = 2;
+    panel_signature_ = -1;
+    feedback.play(audio::Cue::focus);
+}
+
+std::string Screen::capture_dir(const char *kind) const
+{
+    // Prefer a USB root so the user can pull files off easily; else app data.
+    for (const auto &root : paths_.usb_roots())
+    {
+        const std::string dir = root + "/UHD Player/" + kind;
+        if (make_dirs(dir))
+            return dir;
+    }
+    const std::string dir = paths_.data + "/" + kind;
+    return make_dirs(dir) ? dir : paths_.data;
+}
+
+void Screen::save_screenshot()
+{
+    std::vector<uint8_t> rgba;
+    int w = 0, h = 0;
+    if (!video_.capture(rgba, w, h))
+    {
+        toast_ = "Nothing to capture yet";
+        toast_time_ = 3;
+        return;
+    }
+    const std::string base = disc_.search_name.empty() ? "screenshot" : disc_.search_name;
+    std::string safe;
+    for (char c : base)
+        safe += (std::isalnum(static_cast<unsigned char>(c)) || c == ' ' || c == '-' || c == '_') ? c : '_';
+    char stamp[32];
+    const std::time_t now = std::time(nullptr);
+    std::tm tm{};
+    localtime_r(&now, &tm);
+    std::strftime(stamp, sizeof(stamp), "%Y%m%d-%H%M%S", &tm);
+    const std::string path = capture_dir("Screenshots") + "/" + safe + " " + stamp + ".png";
+    if (img::write_png(path, w, h, rgba))
+    {
+        const auto slash = path.find("/UHD Player/");
+        toast_ = "Saved " + (slash == std::string::npos ? path : path.substr(slash + 1));
+    }
+    else
+        toast_ = "Could not save the screenshot";
+    toast_time_ = 4;
+}
+
+// Downscale an RGBA image to at most max_w wide with a simple box filter.
+static std::vector<uint8_t> downscale_rgba(const std::vector<uint8_t> &src, int sw, int sh, int max_w,
+                                           int &dw, int &dh)
+{
+    dw = std::min(max_w, sw);
+    dh = sw > 0 ? std::max(1, int(int64_t(sh) * dw / sw)) : 1;
+    std::vector<uint8_t> out(size_t(dw) * size_t(dh) * 4);
+    for (int y = 0; y < dh; ++y)
+    {
+        const int sy0 = int(int64_t(y) * sh / dh), sy1 = std::max(sy0 + 1, int(int64_t(y + 1) * sh / dh));
+        for (int x = 0; x < dw; ++x)
+        {
+            const int sx0 = int(int64_t(x) * sw / dw), sx1 = std::max(sx0 + 1, int(int64_t(x + 1) * sw / dw));
+            uint32_t r = 0, g = 0, b = 0, a = 0, n = 0;
+            for (int sy = sy0; sy < sy1; ++sy)
+                for (int sx = sx0; sx < sx1; ++sx)
+                {
+                    const uint8_t *p = &src[(size_t(sy) * sw + sx) * 4];
+                    r += p[0]; g += p[1]; b += p[2]; a += p[3]; ++n;
+                }
+            uint8_t *o = &out[(size_t(y) * dw + x) * 4];
+            o[0] = uint8_t(r / n); o[1] = uint8_t(g / n); o[2] = uint8_t(b / n); o[3] = uint8_t(a / n);
+        }
+    }
+    return out;
+}
+
+void Screen::capture_thumbnail(bool force)
+{
+    if (!playing_ || snap_.menu_mode || snap_.duration <= 0 || snap_.position < 0)
+        return;
+    std::vector<uint8_t> rgba;
+    int w = 0, h = 0;
+    if (!video_.capture(rgba, w, h))
+        return;
+    int tw = 0, th = 0;
+    auto thumb = downscale_rgba(rgba, w, h, 320, tw, th);
+    const int bucket = int(std::clamp<int64_t>(snap_.position * int64_t(thumbs_.size()) / snap_.duration, 0,
+                                               int64_t(thumbs_.size()) - 1));
+    Thumb &slot = thumbs_[size_t(bucket)];
+    if (slot.used && !force)
+        return;
+    if (!slot.tex)
+        glGenTextures(1, &slot.tex);
+    glBindTexture(GL_TEXTURE_2D, slot.tex);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, tw, th, 0, GL_RGBA, GL_UNSIGNED_BYTE, thumb.data());
+    slot.w = tw;
+    slot.h = th;
+    slot.at = snap_.position;
+    slot.used = true;
+    if (!poster_saved_)
+        save_poster();
+}
+
+void Screen::save_poster()
+{
+    if (poster_saved_ || disc_.id.empty())
+        return;
+    std::vector<uint8_t> rgba;
+    int w = 0, h = 0;
+    if (!video_.capture(rgba, w, h))
+        return;
+    int tw = 0, th = 0;
+    auto small = downscale_rgba(rgba, w, h, 480, tw, th);
+    const std::string dir = paths_.data + "/posters";
+    if (!make_dirs(dir))
+        return;
+    if (img::write_png(dir + "/" + disc_.id + ".png", tw, th, small))
+        poster_saved_ = true;
+}
+
+void Screen::load_recents()
+{
+    for (auto &r : recents_)
+        if (r.tex)
+            glDeleteTextures(1, &r.tex);
+    recents_.clear();
+    for (const auto &[id, s] : store_.recent(6))
+    {
+        Recent r;
+        r.id = id;
+        r.name = s.name.empty() ? kind_label(media::DiscKind(s.kind)) : s.name;
+        r.kind = s.kind;
+        r.resume = s.resume;
+        r.duration = s.duration;
+        const std::string poster = paths_.data + "/posters/" + id + ".png";
+        int w = 0, h = 0, channels = 0;
+        if (unsigned char *pixels = stbi_load(poster.c_str(), &w, &h, &channels, 4))
+        {
+            glGenTextures(1, &r.tex);
+            glBindTexture(GL_TEXTURE_2D, r.tex);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+            glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+            glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, pixels);
+            r.w = w;
+            r.h = h;
+            stbi_image_free(pixels);
+        }
+        recents_.push_back(std::move(r));
+    }
+    recents_loaded_ = true;
 }
 
 void Screen::refresh_titles()
@@ -597,6 +867,10 @@ void Screen::handle_player(const InputFrame &input, ui::Feedback &feedback)
         engine_.chapter_step(-1);
     if (input.is_pressed(Action::page_next))
         engine_.chapter_step(1);
+    if (input.is_pressed(Action::l3))
+        nudge_subtitle_delay(-100, feedback);
+    if (input.is_pressed(Action::r3))
+        nudge_subtitle_delay(+100, feedback);
     if (input.is_pressed(Action::jump_prev))
         engine_.seek_relative(-10 * media::ticks_per_second);
     if (input.is_pressed(Action::jump_next))
@@ -622,7 +896,22 @@ void Screen::update(float dt)
     refresh_disc();
     start_pending();
     if (playing_)
+    {
         snap_ = engine_.snapshot();
+        apply_stored_tracks();
+        // Capture preview thumbnails: periodically, and once per new chapter.
+        if (snap_.state == media::State::playing && !snap_.menu_mode)
+        {
+            thumb_timer_ += dt;
+            const bool new_chapter = snap_.chapter > 0 && snap_.chapter != last_chapter_;
+            if (new_chapter || thumb_timer_ >= 6.f)
+            {
+                capture_thumbnail(new_chapter);
+                thumb_timer_ = 0;
+                last_chapter_ = snap_.chapter;
+            }
+        }
+    }
     const bool hold_osd = !playing_ || snap_.state == media::State::paused || snap_.state == media::State::opening ||
                           snap_.state == media::State::error || snap_.state == media::State::ended;
     if (!hold_osd && idle_ > 4.f)
@@ -816,16 +1105,25 @@ void Screen::draw_home(const std::string &clock)
     }
     else
     {
+        if (!recents_loaded_)
+            load_recents();
         const std::string message = disc_.message.empty() ? "Insert a disc" : disc_.message;
-        auto lines = doto_.wrap(message, 30, 860);
-        float y = 435;
-        for (const auto &line : lines)
+        if (!recents_.empty() && disc_.state != DriveState::error && disc_.state != DriveState::loading)
         {
-            ui::text(list, fonts_.display, line, 940, y, 30, disc_.state == DriveState::error ? ink : muted);
-            y += 44;
+            draw_recents(list);
         }
-        if (disc_.state == DriveState::error)
-            ui::text(list, fonts_.display, "Press Options for settings", 940, y + 20, 24, muted);
+        else
+        {
+            auto lines = doto_.wrap(message, 30, 860);
+            float y = 435;
+            for (const auto &line : lines)
+            {
+                ui::text(list, fonts_.display, line, 940, y, 30, disc_.state == DriveState::error ? ink : muted);
+                y += 44;
+            }
+            if (disc_.state == DriveState::error)
+                ui::text(list, fonts_.display, "Press Options for settings", 940, y + 20, 24, muted);
+        }
     }
     if (ready && !disc_.menu_status.empty())
     {
@@ -848,6 +1146,38 @@ void Screen::draw_home(const std::string &clock)
     layout.cy = 1025;
     layout.item_gap = 32;
     ui::draw_hints(list, fonts_, dot_style(), hints.data(), int(hints.size()), 96, false, layout);
+}
+
+void Screen::draw_recents(gfx::DrawList &list)
+{
+    ui::text(list, fonts_.display, "Recently played", 928, 342, 22, muted);
+    const float x = 928, w = 872, thumb_w = 160, thumb_h = 90, row_h = 104, gap = 12;
+    float y = 372;
+    for (const auto &r : recents_)
+    {
+        if (y + thumb_h > 980)
+            break;
+        list.bordered_rect({x, y, w, row_h - gap}, 10, gfx::Color::rgb(0xffffff, .05f), 1,
+                           gfx::Color::rgb(0xffffff, .10f));
+        const gfx::Rect thumb{x + 8, y + 7, thumb_w, thumb_h};
+        if (r.tex)
+            list.image(r.tex, thumb, gfx::kFullUv, {1, 1, 1, 1}, 6);
+        else
+        {
+            list.rounded_rect(thumb, 6, gfx::Color::rgb(0x0b1b3d));
+            draw_icon(list, {thumb.x + thumb_w / 2 - 16, thumb.y + thumb_h / 2 - 16, 32, 32}, DotIcon::play,
+                      gfx::Color::rgb(0x6b7280));
+        }
+        const float tx = x + thumb_w + 28;
+        ui::text(list, fonts_.display, doto_.fit(r.name, 28, w - thumb_w - 60), tx, y + 32, 28, ink);
+        std::string meta = kind_label(media::DiscKind(r.kind));
+        if (r.resume > 0)
+            meta += "  ·  Resume at " + media::format_time(r.resume, r.resume >= 3600 * 90000);
+        else if (r.duration > 0)
+            meta += "  ·  " + media::format_time(r.duration, true);
+        ui::text(list, fonts_.display, doto_.fit(meta, 21, w - thumb_w - 60), tx, y + 66, 21, muted);
+        y += row_h;
+    }
 }
 
 void Screen::draw_video(gfx::DrawList &list, int width, int height, gfx::Rect &rect)
@@ -958,6 +1288,28 @@ void Screen::draw_player(int width, int height, const std::string &clock)
                     const float cx = x0 + (x1 - x0) * float(double(start) / double(snap_.duration));
                     list.circle(cx, y - 14, 2.2f, muted);
                 }
+        // Preview thumbnail of the position nearest the playhead.
+        const Thumb *preview = nullptr;
+        int64_t best = INT64_MAX;
+        for (const auto &t : thumbs_)
+            if (t.used && t.tex)
+            {
+                const int64_t d = std::llabs(t.at - snap_.position);
+                if (d < best)
+                {
+                    best = d;
+                    preview = &t;
+                }
+            }
+        if (preview && snap_.duration > 0)
+        {
+            const float pw = 200, ph = pw * float(preview->h) / float(std::max(1, preview->w));
+            const float px = std::clamp(x0 + (x1 - x0) * progress - pw / 2, x0 - 40, x1 - pw + 40);
+            const float py = y - 34 - ph;
+            list.bordered_rect({px - 4, py - 4, pw + 8, ph + 8}, 8, gfx::Color::rgb(0x000000, .55f), 2,
+                               gfx::Color::rgb(0xffffff, .35f));
+            list.image(preview->tex, {px, py, pw, ph}, gfx::kFullUv, {1, 1, 1, 1}, 4);
+        }
         if (snap_.state == media::State::paused)
             draw_icon(list, {936, 470, 48, 48}, DotIcon::pause, ink);
         std::vector<ui::Hint> hints;
