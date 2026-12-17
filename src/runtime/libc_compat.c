@@ -157,3 +157,59 @@ FILE *tmpfile(void)
     errno = ENOSYS;
     return NULL;
 }
+
+/* arc4random_buf / issetugid: advertised by the SDK stubs but not provided by
+ * the console's libc, so their imports resolve to NULL and the first call
+ * faults with RIP=0 (expat calls arc4random_buf when fontconfig parses its
+ * config at startup). Define them here so they bind inside the app. */
+#include <fcntl.h>
+#include <unistd.h>
+extern uint64_t sceKernelGetProcessTime(void);
+
+static uint64_t compat_mix(uint64_t *state)
+{
+    uint64_t z = (*state += 0x9e3779b97f4a7c15ULL);
+    z = (z ^ (z >> 30)) * 0xbf58476d1ce4e5b9ULL;
+    z = (z ^ (z >> 27)) * 0x94d049bb133111ebULL;
+    return z ^ (z >> 31);
+}
+
+void arc4random_buf(void *buffer, size_t length)
+{
+    unsigned char *out = (unsigned char *)buffer;
+    size_t filled = 0;
+    int fd = open("/dev/urandom", O_RDONLY);
+    if (fd >= 0)
+    {
+        while (filled < length)
+        {
+            ssize_t n = read(fd, out + filled, length - filled);
+            if (n <= 0)
+                break;
+            filled += (size_t)n;
+        }
+        close(fd);
+    }
+    if (filled < length)
+    {
+        uint64_t state = sceKernelGetProcessTime() ^ (uint64_t)(uintptr_t)buffer ^ (uint64_t)length;
+        while (filled < length)
+        {
+            uint64_t v = compat_mix(&state);
+            for (int i = 0; i < 8 && filled < length; ++i)
+                out[filled++] = (unsigned char)(v >> (i * 8));
+        }
+    }
+}
+
+uint32_t arc4random(void)
+{
+    uint32_t v;
+    arc4random_buf(&v, sizeof(v));
+    return v;
+}
+
+int issetugid(void)
+{
+    return 0;
+}
