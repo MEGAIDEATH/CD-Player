@@ -1,4 +1,4 @@
-# ps5-native-app-boilerplate - Linux/WSL build entry points.
+# UHD Player - Linux/WSL build entry points (from ps5-native-app-boilerplate).
 # Copyright (C) 2026 BlackBearReloaded
 # SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -8,8 +8,12 @@ SHELL := /bin/bash
 -include .env
 
 APP_DEFINITIONS ?=
-APP_INCLUDE_PATHS ?=
-APP_STATIC_ARCHIVES ?=
+# Disc libraries built by tools/setup-media-dependencies.sh.
+MEDIA := .deps/media/root
+APP_INCLUDE_PATHS ?= $(MEDIA)/include
+APP_STATIC_ARCHIVES ?= $(MEDIA)/lib/libbluray.a $(MEDIA)/lib/libaacs.a $(MEDIA)/lib/libbdplus.a \
+	$(MEDIA)/lib/libudfread.a $(MEDIA)/lib/libdvdnav.a $(MEDIA)/lib/libdvdread.a $(MEDIA)/lib/libdvdcss.a \
+	$(MEDIA)/lib/libgcrypt.a $(MEDIA)/lib/libgpg-error.a
 APP_IMPORT_STUBS ?=
 APP_RUNTIME_MODULES ?=
 # Empty selects the pinned ps5-opengl release (tools/fetch-opengl-sdk.sh).
@@ -28,7 +32,11 @@ PACBREW_STATIC_ARCHIVES ?=
 # Explicit relative archives avoid pkg-config's whitespace-sensitive prefix
 # handling when the project lives in the user's "CD Player" folder.
 PACBREW_INCLUDE_PATHS += include
-PACBREW_STATIC_ARCHIVES += lib/libcurl.a lib/libpsl.a lib/libssl.a lib/libcrypto.a lib/libzstd.a lib/libz.a
+PACBREW_STATIC_ARCHIVES += lib/libavformat.a lib/libavfilter.a lib/libavcodec.a lib/libswscale.a \
+	lib/libswresample.a lib/libpostproc.a lib/libavutil.a lib/libx264.a lib/libass.a lib/libfontconfig.a \
+	lib/libexpat.a lib/libharfbuzz.a lib/libfreetype.a lib/libfribidi.a lib/libpng16.a lib/libbz2.a \
+	lib/libarchive.a lib/libxml2.a lib/liblzma.a lib/libiconv.a lib/libcharset.a \
+	lib/libcurl.a lib/libpsl.a lib/libssl.a lib/libcrypto.a lib/libzstd.a lib/libz.a
 TITLE_ID ?=
 APP_NAME ?=
 APP_CATEGORY ?= game
@@ -49,26 +57,23 @@ export TITLE_ID APP_NAME APP_CATEGORY CONTENT_SUFFIX
 
 RUNTIME := runtime/libc.prx
 RUNTIME_INPUTS := tools/rebuild-libc.sh tools/build-host-tools.sh tools/ninja-build.sh $(wildcard tooling/native/*.cpp tooling/native/*.hpp) $(wildcard tooling/native/runtime/*.txt)
-.PHONY: app opengl libc test test-archive release
-app: $(RUNTIME) opengl
+.PHONY: app opengl libc test preview media release
+app: $(RUNTIME) opengl media
 	@bash tools/build.sh Folder
 opengl:
 	@bash tools/prepare-opengl.sh
+media:
+	@bash tools/setup-media-dependencies.sh
 $(RUNTIME): $(RUNTIME_INPUTS)
 	@bash tools/rebuild-libc.sh
 test:
 	@bash tools/test-core.sh
-	@bash tools/test-artwork.sh
-	@bash tools/test-motion.sh
-	@bash tools/test-visual-rotation.sh
-	@bash tools/test-player.sh
-	@bash tools/test-album-info.sh
+	@bash tools/test-engine.sh
 	@bash tools/test-numeric-locale.sh
-test-archive:
+preview:
 	@bash tools/preview.sh
-	@bash tools/test-archive.sh
 release:
-	@bash tools/build-cdplayer.sh
+	@bash tools/build-uhdplayer.sh
 
 libc:
 	@bash tools/rebuild-libc.sh

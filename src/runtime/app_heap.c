@@ -29,7 +29,13 @@ int sceLibcMspacePosixMemalign(void *mspace, void **address, size_t alignment, s
 size_t sceLibcMspaceMallocUsableSize(const void *address);
 
 /* Fixed, process-lifetime heap: do not unmap underneath late C++ destructors. */
-#define HUI_HEAP_SIZE (128u * 1024u * 1024u)
+/* UHD Player: 4K HEVC needs about 600 MiB of frames with frame threading.
+ * The largest size the system grants is kept; hui_heap_size() reports it. */
+static const size_t hui_heap_sizes[] = {(size_t)2048 << 20, (size_t)1536 << 20, (size_t)1024 << 20,
+                                        (size_t)768 << 20,  (size_t)512 << 20,  (size_t)256 << 20,
+                                        (size_t)128 << 20};
+static size_t HUI_HEAP_SIZE;
+size_t hui_heap_size(void) { return HUI_HEAP_SIZE; }
 
 static atomic_int hui_heap_state;
 static void *hui_heap_base;
@@ -81,7 +87,13 @@ static int hui_heap_ready(void)
                                                  memory_order_acq_rel, memory_order_acquire))
         return expected == 2;
 
-    void *base = mmap(NULL, HUI_HEAP_SIZE, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0);
+    void *base = MAP_FAILED;
+    for (size_t i = 0; i < sizeof(hui_heap_sizes) / sizeof(hui_heap_sizes[0]) && base == MAP_FAILED; ++i)
+    {
+        base = mmap(NULL, hui_heap_sizes[i], PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0);
+        if (base != MAP_FAILED)
+            HUI_HEAP_SIZE = hui_heap_sizes[i];
+    }
     if (base == MAP_FAILED)
     {
         atomic_store_explicit(&hui_heap_state, -1, memory_order_release);

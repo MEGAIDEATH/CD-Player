@@ -95,7 +95,7 @@ if [[ -z $zlib_library || ! -f $zlib_root/usr/include/zlib.h ||
     (
         cd "$zlib_source"
         CC="$compiler" AR="$archiver" RANLIB="$ranlib" ./configure --static --prefix=/usr
-        make --jobserver-style=pipe -j "$jobs" CC="$compiler" AR="$archiver" RANLIB="$ranlib"
+        make -j "$jobs" CC="$compiler" AR="$archiver" RANLIB="$ranlib"
         mkdir -p "$zlib_root/usr/include" "$zlib_root/usr/lib"
         cp zlib.h zconf.h "$zlib_root/usr/include/"
         cp libz.a "$zlib_root/usr/lib/"

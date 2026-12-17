@@ -1,206 +1,98 @@
-<p align="center"><img src="sce_sys/icon0.png" width="112" alt="CD Player icon"></p>
+<p align="center"><img src="sce_sys/icon0.png" width="112" alt="UHD Player icon"></p>
 
-# CD Player
+# UHD Player
 
-**Rediscover your audio CDs. Fall in love with your music again.**
+**DVD, Blu-ray and 4K Ultra HD Blu-ray on a PS5 without a disc drive.**
 
-I wanted to listen to my audio CDs on my PS5. Sony no longer includes that
-simple feature on its recent consoles, so I decided to bring it back with
-an external USB drive, and with as much attention to the design as to the sound.
+UHD Player is a native PS5 homebrew app that plays video discs from an external
+USB optical drive. It is built on [CD Player](https://github.com/MEGAIDEATH/CD-Player)
+and keeps its design language: a black room, a dot-matrix interface, one accent
+colour and a disc that turns while you choose.
 
-CD Player is a native PS5 homebrew app built around the album: a large cover,
-a reflective spinning disc, a clear track list and a minimal digital interface.
-Put a CD in, settle into your favourite chair, and listen.
+![Disc page](docs/screenshots/home.png)
 
-Designed by **LoZazaMastro**.
+## Features
 
-[Download the latest release](https://github.com/LoZazaMastro/CD-Player/releases/latest)
-| [What's new](docs/CHANGELOG.md) | [Installation](#installation) | [Controls](#controls) | [Build from source](docs/BUILDING.md)
+- **DVD, Blu-ray and UHD Blu-ray** from a USB drive (the internal drive is never used).
+- **Disc menus**: DVD menus with button highlights, and Blu-ray HDMV menus with
+  their graphics. Every disc also has the app's own **title list**, with the main
+  feature marked. Blu-ray menus written in Java (BD-J) can't run on the PS5; those
+  discs open with the title list and say why.
+- **Regions**: the app reads which regions each disc allows (from the DVD's VMG,
+  or the region checks in a Blu-ray's movie objects) and plays it as an allowed
+  region, preferring yours. If the guess is wrong, **set the region for that
+  disc** in Settings; it is remembered by disc ID. Title-list playback of a
+  Blu-ray skips region checks altogether.
+- **Decryption**: CSS (libdvdcss), AACS and AACS 2.0 (libaacs, with your
+  KEYDB.cfg) and BD+ (libbdplus) through the drive's own commands.
+- **Video**: HEVC 10-bit, H.264, VC-1 and MPEG-2 in software, converted and
+  scaled on the GPU (Catmull-Rom). HDR10/HLG is tone-mapped to SDR with the
+  BT.2390 curve, BT.2020 → BT.709, with adjustable brightness. Interlaced DVD and
+  1080i are deinterlaced (bwdif, full field rate). A Dolby Vision enhancement
+  layer is ignored; its HDR10 base layer plays.
+- **Audio**: Dolby TrueHD/Atmos, DTS-HD MA, DTS, Dolby Digital (Plus), LPCM and
+  MPEG audio, decoded to 7.1 (or stereo) PCM, with audio delay.
+- **External subtitles**: SRT, ASS/SSA, WebVTT, MicroDVD and ZIP/RAR archives from
+  a USB drive, or found online on **OpenSubtitles.com** and **SubDL**. Rendered by
+  libass with HarfBuzz and FriBidi, so **Arabic** is shaped, joined and ordered
+  right-to-left, and older Windows-1256 files are detected. Choose the font
+  (Noto Sans, Noto Sans/Naskh/Kufi Arabic, Amiri, DejaVu Sans or your own), size,
+  colour, outline, shadow, background box and height. Subtitle delay per disc.
+- Resume where you stopped, per disc, and the subtitle file you used with it.
 
-![Blunderbuss by Jack White in CD Player](docs/screenshots/album.png)
-
-## A player made for listening
-
-- Play audio CDs from a compatible external USB optical drive, including Apple USB SuperDrive.
-- Keep listening when the controller turns off or disconnects.
-- Find album artwork, artist, year, track titles and editions through MusicBrainz and Cover Art Archive. CD-Text is used when available.
-- Open the album cover to read a description, when one is available. Notes come from MusicBrainz or its linked English Wikipedia article.
-- Enjoy a reflective 3D disc that enters with the album, accelerates into playback and slows down gently when paused.
-- When available for your edition, the printed CD label fades onto the spinning disc. Press **L3** to turn the 3D case over and see its back and spine. Missing artwork stays blank.
-- Choose from **161 individual audio-reactive visualizers**, one at a time, or let the app shuffle them when the track changes.
-- Use **OLED mode** to hide fullscreen labels, gently move the effect, and switch to a black screen after a minute of inactivity while playback is stopped.
-- Adjust a ten-band equalizer, volume, gapless playback and optional stereo-to-7.1 upmix while listening.
-- Balance all eight speakers independently in Speaker setup, including the front pair, center, surround, side and subwoofer channels.
-- Read lyrics in Doto with R3 from the fullscreen visualizer. Timed phrases follow the music when available through LRCLIB.
-- **Circle** returns straight from lyrics to the album page. Reopening fullscreen restores your last lyrics or visualizer choice.
-- Enable **Autoplay disc** if you want a newly inserted CD to start on its own.
-- Hide the Eject button if you prefer: the remaining buttons fill the same space, while their icons keep the same size.
-- The track list brings the playing track into view when it changes. You can then browse freely without the list pulling you back.
-- Keep your settings and chosen visualizer between launches. All interface text is in English.
-- Choose an accent from 40 named colors. The interface and visualizers change immediately and remember your choice.
-
-## A quiet interface
-
-Settings open from the right over a softly blurred album view. The equalizer
-has its own page. In fullscreen, the effect name and control hints disappear
-after two seconds without input, leaving the music, the picture and the clock.
-
-| Listening settings | Ten-band equalizer |
+| Playback with Arabic subtitles | Audio & subtitles |
 | --- | --- |
-| ![Settings drawer](docs/screenshots/settings.png) | ![Graphic equalizer](docs/screenshots/equalizer.png) |
+| ![Player](docs/screenshots/player.png) | ![Panel](docs/screenshots/panel.png) |
 
-| Album notes | Five-button layout |
+| Subtitle style | Online search |
 | --- | --- |
-| ![Album notes for Blunderbuss](docs/screenshots/album-info.png) | ![Transport with Eject hidden](docs/screenshots/album-no-eject.png) |
+| ![Style](docs/screenshots/style.png) | ![Search](docs/screenshots/search.png) |
 
-| The back of the case | Individual speaker levels |
+| Settings | DVD menu (test disc) |
 | --- | --- |
-| ![Blunderbuss back cover and printed disc](docs/screenshots/album-back.png) | ![Eight individual speaker controls](docs/screenshots/speaker-setup.png) |
+| ![Settings](docs/screenshots/settings.png) | ![Menu](docs/screenshots/menu-down.png) |
 
-![Fullscreen visualizer with Jack White metadata](docs/screenshots/visualizer.png)
-
-![Fullscreen lyrics with the current phrase highlighted](docs/screenshots/lyrics.png)
-
-Lyrics view with sample text to show phrase highlighting and scrolling.
-
-The screenshots are rendered by the app's own preview build, using the same
-interface and shaders as the PS5 version, with **Blunderbuss by Jack White**.
-Album artwork belongs to its rightsholders; it is downloaded when needed and
-is not included as an asset in the application package.
+The screenshots are rendered by the host preview build with the same interface
+code and shaders as the PS5 app, playing a generated test DVD.
 
 ## Installation
 
-You need a PS5 with a compatible, active homebrew environment and an external
-USB optical drive capable of reading audio CDs. CD Player does not use the
-console's internal disc drive.
+1. Build the app (below) or take `PPSA74826.zip` from a release.
+2. Copy the `PPSA74826` folder into `/data/homebrew/`, so that the executable is
+   at `/data/homebrew/PPSA74826/eboot.bin`.
+3. Start the console with the drive empty, then open **UHD Player** from Media.
 
-1. Download **PPSA98427.zip** from [Releases](https://github.com/LoZazaMastro/CD-Player/releases).
-2. Extract the **PPSA98427** folder into a location scanned by your homebrew loader, such as `/data/homebrew/`.
-3. Check that the executable is directly at `/data/homebrew/PPSA98427/eboot.bin`, rather than inside another nested folder.
-4. Open **CD Player** from the PS5's **Media** section and insert an audio CD.
+### Keys and services
 
-Close CD Player before replacing its files. The ZIP records the open file
-permissions required by the homebrew loader. If your FTP client changes them,
-set the app folder and its contents to `0777`.
-
-**Updating to 1.1.2:** this release fixes an oversized storage reservation.
-If an older installation still occupies about 18 GB, remove CD Player through
-the PS5's storage settings, then install the new release again. Replacing the
-files alone does not shrink an existing reservation. Reinstallation may reset
-saved settings and cached artwork.
-
-The included one-shot access helper is restricted to this app's title ID.
-Your homebrew environment may need a local ELF loader on port **9021**.
-Start the console with the USB drive empty, then insert the CD after boot;
-PSSwanStation documents drive lockups when a disc is already present at boot.
-
-### Apple SuperDrive and other USB drives
-
-Apple USB SuperDrive has no physical eject button. The app's **Eject** control
-is especially useful for it: select the icon or press **Triangle** to remove
-the disc. Apple-specific initialization is included; no Apple Boot Camp drivers
-are bundled. Other compatible USB drives can use the same eject command.
-
-USB access follows the CAM/SCSI approach adapted from PSSwanStation. That does
-not establish compatibility with every drive model: audio-CD reading still
-depends on the USB bridge, drive firmware and console environment.
+- **Blu-ray / UHD**: KEYDB.cfg at the root of a USB drive, then *Settings ›
+  Import KEYDB.cfg from USB*; or FTP it to `/data/uhdplayer/config/aacs/KEYDB.cfg`.
+  UHD discs need LibreDrive-compatible drive firmware and the disc's keys in
+  KEYDB.cfg. BD+ discs need `config/bdplus/vm0`.
+- **Subtitle services**: free API keys from opensubtitles.com (*API consumers*)
+  and subdl.com. Type them in *Settings › Subtitle services*, or import
+  `uhdplayer-keys.json` from a USB drive (see README.txt).
 
 ## Controls
 
-| Button | Action |
+| Where | Buttons |
 | --- | --- |
-| D-pad | Navigate; scroll album notes; change fullscreen visualizer with Left/Right |
-| Cross | Select a track or control; open the cover when album notes are available |
-| Square | Play / pause |
-| Triangle | Eject the disc |
-| L1 / R1 | Previous / next track |
-| L2 / R2 | Seek backward / forward by 10 seconds |
-| Touchpad click | Enter / leave the fullscreen visualizer |
-| R3, in fullscreen | Switch between the visualizer and lyrics |
-| L3, on the album page | Turn the case over; press again to return to the front |
-| Right stick up / down | Raise / lower the master volume from any screen |
-| Options | Open settings |
-| Circle | Back |
-| Hold Options, then press Circle | Close the app |
+| Disc page | ✕ play · □ disc menu · △ eject · Options settings |
+| Playback | ✕ pause · L1/R1 chapter · L2/R2 −10 s/+30 s · D-pad ←/→ ∓1 min, ↑/↓ ±5 min · □ disc menu · △ audio & subtitles · ○ stop |
+| Disc menus | D-pad choose · ✕ select |
+| Anywhere | right stick volume · hold Options + ○ quit |
 
-A Play icon in the accent color marks the track you are hearing. When paused, its track number
-returns. Hiding the Eject icon also hides its control hint; the Triangle shortcut remains available.
+## Build
 
-## Sound and saved settings
+See [docs/BUILDING.md](docs/BUILDING.md). In short, on Ubuntu 24.04:
 
-Audio CDs contain stereo PCM at 44.1 kHz. CD Player resamples it to 48 kHz for
-the PS5 audio output. The optional 7.1 upmix derives surround channels from
-stereo; it is not an original multichannel recording. The control is unavailable
-when the output accepts only stereo.
+```sh
+bash tools/setup-host.sh
+bash tools/linker-deps.sh
+bash tools/setup-media-dependencies.sh   # disc libraries, cross-compiled
+bash tools/build-uhdplayer.sh            # dist/PPSA74826.zip
+```
 
-Speaker setup opens inside the settings drawer and provides eight independent
-sliders: front left/right, center, surround left/right, side left/right and LFE
-(subwoofer). Each runs from mute to +24 dB. At 0 dB the channel keeps its original
-level; the front pair stays unchanged unless you adjust its own sliders.
-Changes fade in smoothly, with peak protection on the generated channels and
-deliberately boosted front channels. Previously saved upmix gains carry over
-to their corresponding speakers, including mute. Front controls also work with
-stereo output; generated speakers require 7.1 output and upmix enabled.
+## Licence
 
-Press R3 in the fullscreen visualizer to open lyrics. When LRCLIB has timed
-lyrics for the track, the current phrase is highlighted and scrolls smoothly
-to the center, following the CD's playback position through pauses and seeks.
-If only untimed text is available, it can be scrolled with the D-pad. Some
-tracks have no lyrics available. Lyrics need an Internet connection on first
-lookup and are cached for later use.
-Temporary server errors are retried automatically while the loading message
-remains on screen; leaving lyrics or changing tracks cancels further retries.
-Returning to lyrics already loaded for the current track opens them directly.
-
-Equalizer settings, upmix, all eight speaker gains, volume, gapless playback, autoplay, reduced motion,
-visualizer selection, shuffle, Eject-button visibility and accent color are saved automatically.
-They are checked for saving once per second and restored on the next launch.
-Updating the app leaves this data outside the installation folder:
-
-- Settings, metadata, artwork cache and session log: `/data/cdplayer-PPSA98427`
-- Sandbox fallback: `/download0/cdplayer`
-
-Online album information and covers need an Internet connection on first lookup.
-Cached information remains available afterwards. HTTPS certificates and hostnames
-are verified against the console's trust store.
-
-## Tested configuration
-
-CD playback, artwork and album descriptions have been confirmed with an Apple
-USB SuperDrive on the owner's PS5 running **firmware 13.60**. The tested Media
-configuration runs at approximately **60 Hz**. A renderer request for a higher
-refresh rate is not a claim of 120 fps support in this release.
-
-Other drive models, firmware versions and surround output configurations need
-their own hardware checks. [Build and validation notes](docs/BUILDING.md) explain
-the host tests and the distinction between a compiled build and a console test.
-
-## Credits
-
-**Based on PSSwanStation by Press5elect.** Its USB optical-drive work made this possible.
-
-- [PSSwanStation](https://github.com/Press5elect/PSSwanStation) ? Press5elect; optical-drive access and preserved additional attribution terms.
-- [Prospero Homebrew UI](https://github.com/blackbearreloaded/ps5-homebrew-ui) and [PS5 Native App Boilerplate](https://github.com/blackbearreloaded/ps5-native-app-boilerplate) ? BlackBearReloaded; interface, native runtime and build foundation.
-- [ps5-opengl](https://github.com/blackbearreloaded/ps5-opengl), Mesa and OpenGNM PSBC ? native graphics infrastructure.
-- [iwrzwr Visual Archive](https://github.com/kaganin/iwrzwr-visual-archive) ? Kagan Yaldizkaya; the original drawing programs adapted into the visualizer catalog.
-- [Doto](https://github.com/oliverlalan/Doto) ? Oliver Lalan and the Doto Project Authors; [Inter](https://github.com/rsms/inter) ? Rasmus Andersson and the Inter Project Authors; typography and fallback glyphs.
-- Alfredo Sandoval ? the documented Apple SuperDrive initialization protocol.
-- [PS5 Payload SDK](https://github.com/ps5-payload-dev/sdk) ? John T?rnblom and contributors; public homebrew toolchain.
-- [PS5-Lapy-JB-Daemon](https://github.com/blackbearreloaded/PS5-Lapy-JB-Daemon) ? Arksama (Team PHU) and upstream contributors; the pinned exact-title access helper.
-- [QuickJS](https://bellard.org/quickjs/) ? Fabrice Bellard and Charlie Gordon; local execution of drawing programs.
-- MusicBrainz, Cover Art Archive, Wikidata and Wikipedia contributors ? album information and artwork services. Wikipedia text remains under CC BY-SA, with its source URL stored in cached metadata.
-- [LRCLIB](https://lrclib.net/) and its contributors supply lyrics and timing data. Lyrics remain the property of their respective rights holders; no song lyrics are bundled with the app.
-- libcurl, OpenSSL, libpsl, zstd, zlib, nlohmann/json and stb ? networking, decoding and supporting libraries.
-
-Full component notices and license texts are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)
-and [licenses/](licenses/).
-
-## License
-
-CD Player is released under **GPL-3.0-or-later**, with PSSwanStation's preserved
-additional attribution terms. Third-party components retain their own licenses.
-See [LICENSE](LICENSE) and [the additional terms](licenses/PSSwanStation-ADDITIONAL-TERMS.txt).
-
-This is an independent homebrew project, not affiliated with Sony or Apple.
-No Sony SDK binaries, Boot Camp drivers, firmware, keys or CD recordings are
-included in this repository or release.
+GPL-3.0-or-later. Third-party components and their licences are listed in
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). No decryption keys are included.
